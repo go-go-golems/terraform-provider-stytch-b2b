@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -143,7 +144,7 @@ func (r *organizationResource) Schema(_ context.Context, _ resource.SchemaReques
 				Optional:    true,
 				Computed:    true,
 				Description: "Email JIT provisioning policy.",
-				Validators:  []validator.String{stringvalidator.OneOf("ALL_ALLOWED", "RESTRICTED", "NOT_ALLOWED")},
+				Validators:  []validator.String{stringvalidator.OneOf("RESTRICTED", "NOT_ALLOWED")},
 			},
 			"sso_jit_provisioning": schema.StringAttribute{
 				Optional:    true,
@@ -325,6 +326,68 @@ func (r *organizationResource) Create(ctx context.Context, req resource.CreateRe
 	params := &organizations.CreateParams{OrganizationName: plan.Name.ValueString()}
 	if !plan.Slug.IsNull() && !plan.Slug.IsUnknown() && plan.Slug.ValueString() != "" {
 		params.OrganizationSlug = plan.Slug.ValueString()
+	}
+	if !plan.AuthMethods.IsNull() && !plan.AuthMethods.IsUnknown() && plan.AuthMethods.ValueString() != "" {
+		params.AuthMethods = plan.AuthMethods.ValueString()
+	}
+	if !plan.AllowedAuthMethods.IsNull() && !plan.AllowedAuthMethods.IsUnknown() {
+		var list []string
+		_ = plan.AllowedAuthMethods.ElementsAs(ctx, &list, false)
+		if len(list) > 0 {
+			sort.Strings(list)
+			params.AllowedAuthMethods = list
+		}
+	}
+	if !plan.EmailInvites.IsNull() && !plan.EmailInvites.IsUnknown() && plan.EmailInvites.ValueString() != "" {
+		params.EmailInvites = plan.EmailInvites.ValueString()
+	}
+	if !plan.EmailJITProvisioning.IsNull() && !plan.EmailJITProvisioning.IsUnknown() && plan.EmailJITProvisioning.ValueString() != "" {
+		params.EmailJITProvisioning = plan.EmailJITProvisioning.ValueString()
+	}
+	if !plan.EmailAllowedDomains.IsNull() && !plan.EmailAllowedDomains.IsUnknown() {
+		var domains []string
+		_ = plan.EmailAllowedDomains.ElementsAs(ctx, &domains, false)
+		if len(domains) > 0 {
+			sort.Strings(domains)
+			params.EmailAllowedDomains = domains
+		}
+	}
+	if !plan.SSOJITProvisioning.IsNull() && !plan.SSOJITProvisioning.IsUnknown() && plan.SSOJITProvisioning.ValueString() != "" {
+		params.SSOJITProvisioning = plan.SSOJITProvisioning.ValueString()
+	}
+	if !plan.OAuthTenantJITProvisioning.IsNull() && !plan.OAuthTenantJITProvisioning.IsUnknown() && plan.OAuthTenantJITProvisioning.ValueString() != "" {
+		params.OAuthTenantJITProvisioning = plan.OAuthTenantJITProvisioning.ValueString()
+	}
+	if !plan.AllowedOAuthTenants.IsNull() && !plan.AllowedOAuthTenants.IsUnknown() {
+		var tenants map[string][]string
+		_ = plan.AllowedOAuthTenants.ElementsAs(ctx, &tenants, false)
+		if len(tenants) > 0 {
+			converted := make(map[string]any, len(tenants))
+			for k, v := range tenants {
+				if len(v) == 0 {
+					continue
+				}
+				sort.Strings(v)
+				converted[k] = v
+			}
+			if len(converted) > 0 {
+				params.AllowedOAuthTenants = converted
+			}
+		}
+	}
+	if !plan.MFAPolicy.IsNull() && !plan.MFAPolicy.IsUnknown() && plan.MFAPolicy.ValueString() != "" {
+		params.MFAPolicy = plan.MFAPolicy.ValueString()
+	}
+	if !plan.MFAMethods.IsNull() && !plan.MFAMethods.IsUnknown() && plan.MFAMethods.ValueString() != "" {
+		params.MFAMethods = plan.MFAMethods.ValueString()
+	}
+	if !plan.AllowedMFAMethods.IsNull() && !plan.AllowedMFAMethods.IsUnknown() {
+		var mfaList []string
+		_ = plan.AllowedMFAMethods.ElementsAs(ctx, &mfaList, false)
+		if len(mfaList) > 0 {
+			sort.Strings(mfaList)
+			params.AllowedMFAMethods = mfaList
+		}
 	}
 	createResp, err := client.Organizations.Create(ctx, params)
 	if err != nil {
@@ -513,12 +576,14 @@ func (r *organizationResource) Update(ctx context.Context, req resource.UpdateRe
 		var list []string
 		_ = plan.AllowedAuthMethods.ElementsAs(ctx, &list, false)
 		// send even when empty to clear remote when policy allows
+		sort.Strings(list)
 		upd.AllowedAuthMethods = list
 	}
 	if !plan.EmailAllowedDomains.IsNull() {
 		var dlist []string
 		_ = plan.EmailAllowedDomains.ElementsAs(ctx, &dlist, false)
 		// send even when empty to clear remote when policy allows
+		sort.Strings(dlist)
 		upd.EmailAllowedDomains = dlist
 	}
 	if !plan.AllowedOAuthTenants.IsNull() {
@@ -528,6 +593,7 @@ func (r *organizationResource) Update(ctx context.Context, req resource.UpdateRe
 		filtered := map[string]any{}
 		for k, v := range tenants {
 			if k == "slack" || k == "hubspot" || k == "github" {
+				sort.Strings(v)
 				filtered[k] = v
 			}
 		}
@@ -546,6 +612,7 @@ func (r *organizationResource) Update(ctx context.Context, req resource.UpdateRe
 		var mlist []string
 		_ = plan.AllowedMFAMethods.ElementsAs(ctx, &mlist, false)
 		if len(mlist) > 0 {
+			sort.Strings(mlist)
 			upd.AllowedMFAMethods = mlist
 		}
 	}
@@ -553,6 +620,7 @@ func (r *organizationResource) Update(ctx context.Context, req resource.UpdateRe
 		var connlist []string
 		_ = plan.SSOJITProvisioningAllowedConnections.ElementsAs(ctx, &connlist, false)
 		if len(connlist) > 0 {
+			sort.Strings(connlist)
 			upd.SSOJITProvisioningAllowedConnections = connlist
 		}
 	}
@@ -710,30 +778,29 @@ func mapExtendedOrgFields(ctx context.Context, org *organizations.Organization, 
 	if org == nil {
 		return
 	}
-	// Initialize to known empty values so Terraform never sees unknowns after apply
-	emptyList := func() types.List { lv, _ := types.ListValueFrom(ctx, types.StringType, []string{}); return lv }
+	// Initialize to known null/empty values so Terraform never sees unknowns after apply
+	nullList := func() types.List { return types.ListNull(types.StringType) }
 	emptySet := func() types.Set {
 		objType := map[string]attr.Type{"domain": types.StringType, "role_id": types.StringType}
 		sv, _ := types.SetValue(types.ObjectType{AttrTypes: objType}, []attr.Value{})
 		return sv
 	}
-	emptyMap := func() types.Map {
-		mv, _ := types.MapValue(types.ListType{ElemType: types.StringType}, map[string]attr.Value{})
-		return mv
+	nullMap := func() types.Map {
+		return types.MapNull(types.ListType{ElemType: types.StringType})
 	}
-	m.AllowedAuthMethods = emptyList()
+	m.AllowedAuthMethods = nullList()
 	m.AuthMethods = types.StringValue("")
-	m.EmailAllowedDomains = emptyList()
+	m.EmailAllowedDomains = nullList()
 	m.EmailInvites = types.StringValue("")
 	m.EmailJITProvisioning = types.StringValue("")
 	m.SSOJITProvisioning = types.StringValue("")
 	m.OAuthTenantJITProvisioning = types.StringValue("")
-	m.AllowedOAuthTenants = emptyMap()
-	m.SSOJITProvisioningAllowedConnections = emptyList()
+	m.AllowedOAuthTenants = nullMap()
+	m.SSOJITProvisioningAllowedConnections = nullList()
 	m.FirstPartyConnectedAppsAllowedType = types.StringValue("")
 	m.ThirdPartyConnectedAppsAllowedType = types.StringValue("")
 	m.RBACEmailImplicitRoleAssignments = emptySet()
-	m.AllowedMFAMethods = emptyList()
+	m.AllowedMFAMethods = nullList()
 	var generic map[string]any
 	if b, err := json.Marshal(org); err == nil {
 		_ = json.Unmarshal(b, &generic)
@@ -767,10 +834,22 @@ func mapExtendedOrgFields(ctx context.Context, org *organizations.Organization, 
 		m.AuthMethods = types.StringValue(toString(v))
 	}
 	if v, ok := generic["allowed_auth_methods"]; ok {
-		m.AllowedAuthMethods = setList(toStringSlice(v))
+		vals := toStringSlice(v)
+		if len(vals) > 0 {
+			sort.Strings(vals)
+			m.AllowedAuthMethods = setList(vals)
+		} else {
+			m.AllowedAuthMethods = nullList()
+		}
 	}
 	if v, ok := generic["email_allowed_domains"]; ok {
-		m.EmailAllowedDomains = setList(toStringSlice(v))
+		vals := toStringSlice(v)
+		if len(vals) > 0 {
+			sort.Strings(vals)
+			m.EmailAllowedDomains = setList(vals)
+		} else {
+			m.EmailAllowedDomains = nullList()
+		}
 	}
 	if v, ok := generic["email_invites"]; ok {
 		m.EmailInvites = types.StringValue(toString(v))
@@ -788,11 +867,20 @@ func mapExtendedOrgFields(ctx context.Context, org *organizations.Organization, 
 		if mp, ok2 := v.(map[string]any); ok2 {
 			mv := map[string]attr.Value{}
 			for k, e := range mp {
-				lv, _ := types.ListValueFrom(ctx, types.StringType, toStringSlice(e))
+				vals := toStringSlice(e)
+				if len(vals) == 0 {
+					continue
+				}
+				sort.Strings(vals)
+				lv, _ := types.ListValueFrom(ctx, types.StringType, vals)
 				mv[k] = lv
 			}
-			mvVal, _ := types.MapValue(types.ListType{ElemType: types.StringType}, mv)
-			m.AllowedOAuthTenants = mvVal
+			if len(mv) > 0 {
+				mvVal, _ := types.MapValue(types.ListType{ElemType: types.StringType}, mv)
+				m.AllowedOAuthTenants = mvVal
+			} else {
+				m.AllowedOAuthTenants = nullMap()
+			}
 		}
 	}
 	if v, ok := generic["first_party_connected_apps_allowed_type"]; ok {
@@ -829,23 +917,35 @@ func mapExtendedOrgFields(ctx context.Context, org *organizations.Organization, 
 		m.MFAMethods = types.StringValue(toString(v))
 	}
 	if v, ok := generic["allowed_mfa_methods"]; ok {
-		m.AllowedMFAMethods = setList(toStringSlice(v))
+		vals := toStringSlice(v)
+		if len(vals) > 0 {
+			sort.Strings(vals)
+			m.AllowedMFAMethods = setList(vals)
+		} else {
+			m.AllowedMFAMethods = nullList()
+		}
 	}
 	if v, ok := generic["sso_jit_provisioning_allowed_connections"]; ok {
-		m.SSOJITProvisioningAllowedConnections = setList(toStringSlice(v))
+		vals := toStringSlice(v)
+		if len(vals) > 0 {
+			sort.Strings(vals)
+			m.SSOJITProvisioningAllowedConnections = setList(vals)
+		} else {
+			m.SSOJITProvisioningAllowedConnections = nullList()
+		}
 	}
 	// Normalize: when policies are not RESTRICTED, clear corresponding allowlists to avoid plan/apply inconsistencies
 	if m.AuthMethods.ValueString() != "RESTRICTED" {
-		m.AllowedAuthMethods = emptyList()
+		m.AllowedAuthMethods = nullList()
 	}
 	if m.OAuthTenantJITProvisioning.ValueString() != "RESTRICTED" {
-		m.AllowedOAuthTenants = emptyMap()
+		m.AllowedOAuthTenants = nullMap()
 	}
 	if m.SSOJITProvisioning.ValueString() != "RESTRICTED" {
-		m.SSOJITProvisioningAllowedConnections = emptyList()
+		m.SSOJITProvisioningAllowedConnections = nullList()
 	}
 	if m.MFAMethods.ValueString() != "RESTRICTED" {
-		m.AllowedMFAMethods = emptyList()
+		m.AllowedMFAMethods = nullList()
 	}
 	// Debug summary for troubleshooting mapping
 	tflog.Debug(ctx, "mapped extended organization fields", map[string]any{
